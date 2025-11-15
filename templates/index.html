@@ -1,26 +1,113 @@
+<!--seri/tekli mod birleştirilmiş-->
 <!DOCTYPE html>
 <html lang="tr">
 <head>
     <meta charset="UTF-8">
     <title>İşaret Dili Tercümanı (Flask)</title>
     <style>
-        body { font-family: sans-serif; display: grid; place-items: center; min-height: 90vh; background-color: #f0f0f0; }
-        
-        /* GÜNCELLENDİ: Container'ı pozisyonlama için 'relative' yap */
-        #container { display: flex; align-items: center; gap: 20px; position: relative; } 
-        
-        video { border: 2px solid #333; transform: scaleX(-1); }
-        
-        /* YENİ: Elinizi koyacağınız rehber kutu */
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: sans-serif;
+            background-color: #f0f0f0;
+        }
+
+        /* Navbar Stilleri */
+        nav {
+            background-color: #333;
+            padding: 15px 30px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            box-shadow: 0 2px 5px rgba(0,0,0,0.2);
+        }
+
+        nav h2 {
+            color: white;
+            font-size: 1.5rem;
+        }
+
+        .mode-buttons {
+            display: flex;
+            gap: 10px;
+        }
+
+        .mode-btn {
+            padding: 10px 20px;
+            font-size: 1rem;
+            border: none;
+            border-radius: 6px;
+            cursor: pointer;
+            transition: all 0.3s;
+            font-weight: bold;
+        }
+
+        .mode-btn.active {
+            background-color: #007bff;
+            color: white;
+        }
+
+        .mode-btn:not(.active) {
+            background-color: white;
+            color: #333;
+        }
+
+        .mode-btn:hover {
+            opacity: 0.8;
+        }
+
+        /* Ana İçerik */
+        .main-content {
+            display: grid;
+            place-items: center;
+            min-height: calc(100vh - 70px);
+            padding: 20px;
+        }
+
+        .mode-container {
+            display: none;
+            text-align: center;
+        }
+
+        .mode-container.active {
+            display: block;
+        }
+
+        h1 {
+            margin-bottom: 10px;
+            color: #333;
+        }
+
+        p {
+            margin-bottom: 20px;
+            color: #666;
+        }
+
+        #container {
+            display: flex;
+            align-items: center;
+            gap: 20px;
+            position: relative;
+        }
+
+        video {
+            border: 2px solid #333;
+            transform: scaleX(-1);
+        }
+
         #guide-box {
             position: absolute;
             top: 50px;
-            left: 50px; /* Video 400px, Kutu 300px -> 50px boşluk */
+            left: 50px;
             width: 300px;
             height: 300px;
             border: 2px dashed red;
-            box-sizing: border-box; /* Önemli: Kenarlık boyutu etkilemesin */
-            pointer-events: none; /* Kutu, fare tıklamalarını engellemesin */
+            box-sizing: border-box;
+            pointer-events: none;
         }
 
         #prediction-box {
@@ -33,74 +120,241 @@
             font-weight: bold;
             color: #007bff;
         }
+
+        #text-output {
+            margin-top: 20px;
+            padding: 10px 20px;
+            border: 2px solid #555;
+            background: white;
+            width: 500px;
+            min-height: 40px;
+            font-size: 1.5rem;
+        }
+
+        #clear-button {
+            margin-top: 10px;
+            padding: 10px 20px;
+            font-size: 1rem;
+            background: red;
+            color: white;
+            border: none;
+            border-radius: 6px;
+            cursor: pointer;
+        }
+
+        #clear-button:hover {
+            background: darkred;
+        }
     </style>
 </head>
 <body>
-    <h1>Gerçek Zamanlı İşaret Dili Tercümanı (Flask API)</h1>
-    <p>Lütfen elinizi kırmızı kutunun içine yerleştirin.</p>
-    <div id="container">
-        <video id="webcam" width="400" height="400" autoplay playsinline></video>
-        
-        <div id="guide-box"></div> 
-        
-        <div id="prediction-box">
-            <div id="prediction">...</div>
+
+<!-- Navbar -->
+<nav>
+    <h2>İşaret Dili Tercümanı</h2>
+    <div class="mode-buttons">
+        <button class="mode-btn active" id="btn-instant-mode">Anlık Mod</button>
+        <button class="mode-btn" id="btn-text-mode">Metin Mod</button>
+    </div>
+</nav>
+
+<!-- Ana İçerik -->
+<div class="main-content">
+    
+    <!-- MOD 1: Anlık Tahmin Modu (Hızlı) -->
+    <div id="instant-mode" class="mode-container active">
+        <h1>Anlık Tahmin Modu</h1>
+        <p>Lütfen elinizi kırmızı kutunun içine yerleştirin.</p>
+
+        <div id="container">
+            <video id="webcam" width="400" height="400" autoplay playsinline></video>
+            <div id="guide-box"></div>
+
+            <div id="prediction-box">
+                <div id="prediction">...</div>
+            </div>
         </div>
     </div>
-    
-    <canvas id="canvas" width="400" height="400" style="display: none;"></canvas>
 
-    <script>
-        const video = document.getElementById('webcam');
-        const predictionText = document.getElementById('prediction');
-        const canvas = document.getElementById('canvas');
-        const ctx = canvas.getContext('2d');
-        let isPredicting = true;
+    <!-- MOD 2: Metin Biriktirme Modu -->
+    <div id="text-mode" class="mode-container">
+        <h1>Metin Biriktirme Modu</h1>
+        <p>Lütfen elinizi kırmızı kutunun içine yerleştirin. Harfler otomatik olarak birleştirilecek.</p>
 
-        async function startWebcam() {
-            try {
-                const stream = await navigator.mediaDevices.getUserMedia({ 
-                    video: { width: 400, height: 400 } 
-                });
-                video.srcObject = stream;
-                video.addEventListener('loadeddata', () => {
-                    predictLoop();
-                });
-            } catch (err) {
-                console.error("Kamera hatası:", err);
+        <div id="container">
+            <video id="webcam2" width="400" height="400" autoplay playsinline></video>
+            <div id="guide-box" style="position: absolute; top: 50px; left: 50px; width: 300px; height: 300px; border: 2px dashed red; box-sizing: border-box; pointer-events: none;"></div>
+
+            <div id="prediction-box">
+                <div id="prediction2">...</div>
+            </div>
+        </div>
+
+        <div id="text-output"></div>
+        <button id="clear-button">Temizle</button>
+    </div>
+
+</div>
+
+<canvas id="canvas" width="400" height="400" style="display: none;"></canvas>
+
+<script>
+    // Mod Değiştirme Butonları
+    const btnInstantMode = document.getElementById('btn-instant-mode');
+    const btnTextMode = document.getElementById('btn-text-mode');
+    const instantMode = document.getElementById('instant-mode');
+    const textMode = document.getElementById('text-mode');
+
+    let currentMode = 'instant';
+    let isPredicting = false;
+    let predictionInterval = null;
+
+    btnInstantMode.addEventListener('click', () => {
+        currentMode = 'instant';
+        btnInstantMode.classList.add('active');
+        btnTextMode.classList.remove('active');
+        instantMode.classList.add('active');
+        textMode.classList.remove('active');
+        
+        stopPrediction();
+        startInstantMode();
+    });
+
+    btnTextMode.addEventListener('click', () => {
+        currentMode = 'text';
+        btnTextMode.classList.add('active');
+        btnInstantMode.classList.remove('active');
+        textMode.classList.add('active');
+        instantMode.classList.remove('active');
+        
+        stopPrediction();
+        startTextMode();
+    });
+
+    // Ortak Elementler
+    const canvas = document.getElementById('canvas');
+    const ctx = canvas.getContext('2d');
+
+    // MOD 1: Anlık Tahmin Modu
+    const video1 = document.getElementById('webcam');
+    const predictionText1 = document.getElementById('prediction');
+
+    async function startInstantMode() {
+        try {
+            const stream = await navigator.mediaDevices.getUserMedia({
+                video: { width: 400, height: 400 }
+            });
+            video1.srcObject = stream;
+
+            video1.addEventListener('loadeddata', () => {
+                isPredicting = true;
+                predictLoopInstant();
+            });
+        } catch (err) {
+            console.error("Kamera hatası:", err);
+        }
+    }
+
+    async function predictLoopInstant() {
+        if (!isPredicting || currentMode !== 'instant') return;
+
+        ctx.drawImage(video1, 0, 0, 400, 400);
+        const imageData = canvas.toDataURL('image/jpeg', 0.8);
+
+        try {
+            const response = await fetch('/predict', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ image: imageData })
+            });
+
+            if (response.ok) {
+                const result = await response.json();
+                predictionText1.innerText = result.prediction;
+            } else {
+                console.error("Sunucu hatası:", await response.text());
             }
+        } catch (err) {
+            console.error("Fetch hatası:", err);
         }
 
-        async function predictLoop() {
-            if (!isPredicting) return;
+        setTimeout(() => requestAnimationFrame(predictLoopInstant), 100);
+    }
 
-            ctx.drawImage(video, 0, 0, 400, 400);
-            const imageData = canvas.toDataURL('image/jpeg', 0.8);
+    // MOD 2: Metin Biriktirme Modu
+    const video2 = document.getElementById('webcam2');
+    const predictionText2 = document.getElementById('prediction2');
+    const textOutput = document.getElementById('text-output');
+    let finalText = "";
 
-            try {
-                const response = await fetch('/predict', {
-                    method: 'POST',
-                    headers: {
-                        'Content-Type': 'application/json',
-                    },
-                    body: JSON.stringify({ image: imageData })
-                });
+    async function startTextMode() {
+        try {
+            const stream = await navigator.mediaDevices.getUserMedia({
+                video: { width: 400, height: 400 }
+            });
+            video2.srcObject = stream;
 
-                if (response.ok) {
-                    const result = await response.json();
-                    predictionText.innerText = result.prediction;
-                } else {
-                    console.error("Sunucu hatası:", await response.text());
+            video2.addEventListener('loadeddata', () => {
+                isPredicting = true;
+                predictLoopText();
+            });
+        } catch (err) {
+            console.error("Kamera hatası:", err);
+        }
+    }
+
+    async function predictLoopText() {
+        if (!isPredicting || currentMode !== 'text') return;
+
+        ctx.drawImage(video2, 0, 0, 400, 400);
+        const imageData = canvas.toDataURL('image/jpeg', 0.8);
+
+        try {
+            const response = await fetch('/predict', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ image: imageData })
+            });
+
+            if (response.ok) {
+                const result = await response.json();
+                let predictedChar = result.prediction;
+                predictionText2.innerText = predictedChar;
+
+                if (predictedChar && predictedChar !== "?" && predictedChar.length === 1) {
+                    finalText += predictedChar;
+                    textOutput.innerText = finalText;
                 }
-
-            } catch (err) {
-                console.error("Fetch hatası:", err);
+            } else {
+                console.error("Sunucu hatası:", await response.text());
             }
-            
-            setTimeout(() => requestAnimationFrame(predictLoop), 100);
+        } catch (err) {
+            console.error("Fetch hatası:", err);
         }
 
-        startWebcam();
-    </script>
+        setTimeout(() => requestAnimationFrame(predictLoopText), 1000);
+    }
+
+    // Temizle Butonu
+    document.getElementById('clear-button').addEventListener('click', () => {
+        finalText = "";
+        textOutput.innerText = "";
+    });
+
+    // Tahmin Durdurma
+    function stopPrediction() {
+        isPredicting = false;
+        if (video1.srcObject) {
+            video1.srcObject.getTracks().forEach(track => track.stop());
+        }
+        if (video2.srcObject) {
+            video2.srcObject.getTracks().forEach(track => track.stop());
+        }
+    }
+
+    // Sayfa Yüklendiğinde Anlık Modu Başlat
+    startInstantMode();
+</script>
+
 </body>
 </html>
